@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ludo">
+  <meta name="theme-color" content="#161a33">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <title>Ludo Online</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Home -->
+  <section id="home" class="screen">
+    <div class="card">
+      <div class="logo">
+        <span class="d red"></span><span class="d green"></span><span class="d yellow"></span><span class="d blue"></span>
+      </div>
+      <h1>Ludo</h1>
+      <p class="sub">Play online with friends</p>
+
+      <label class="field">
+        <span>Your name</span>
+        <input id="nameInput" maxlength="16" autocomplete="nickname" placeholder="e.g. Sam">
+      </label>
+
+      <button id="createBtn" class="btn primary">Create a game</button>
+
+      <div class="or"><span>or join one</span></div>
+
+      <div class="row">
+        <input id="codeInput" class="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <button id="joinBtn" class="btn">Join</button>
+      </div>
+      <p id="homeError" class="error"></p>
+    </div>
+  </section>
+
+  <!-- Lobby -->
+  <section id="lobby" class="screen hidden">
+    <div class="card">
+      <p class="sub">Room code</p>
+      <div id="lobbyCode" class="bigcode">----</div>
+      <div class="invite">
+        <input id="inviteLink" readonly>
+        <button id="shareBtn" class="btn small">Share</button>
+      </div>
+      <p class="hint">Send this link to your friend, or have them enter the code.</p>
+      <ul id="lobbyPlayers" class="plist"></ul>
+      <p class="label">Dice mode</p>
+      <div id="modes" class="modes"></div>
+      <button id="startBtn" class="btn primary">Start game</button>
+      <p id="lobbyWait" class="hint"></p>
+      <button id="leaveBtn" class="btn ghost">Leave</button>
+      <p id="lobbyError" class="error"></p>
+    </div>
+  </section>
+
+  <!-- Game -->
+  <section id="game" class="screen hidden">
+    <header id="players" class="players"></header>
+    <div id="boardWrap" class="board-wrap">
+      <svg id="board" viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <footer class="panel">
+      <div class="status-col">
+        <div id="status" class="status">&nbsp;</div>
+        <div id="modeTag" class="mode-tag"></div>
+        <button id="quitBtn" class="btn small quit hidden">Leave game</button>
+      </div>
+      <div id="diceWrap" class="dice-wrap">
+        <button id="dice" class="dice" aria-label="Roll dice"></button>
+        <span id="timer" class="timer hidden"></span>
+      </div>
+    </footer>
+    <div id="toast" class="toast"></div>
+  </section>
+
+  <!-- Game over -->
+  <div id="over" class="overlay hidden">
+    <div class="card">
+      <h2>Game over</h2>
+      <ol id="ranking" class="ranking"></ol>
+      <button id="againBtn" class="btn primary">Play again</button>
+      <p id="againWait" class="hint"></p>
+    </div>
+  </div>
+
+  <div id="conn" class="conn hidden">Reconnecting…</div>
+
+  <script src="app.js"></script>
+</body>
+</html>
