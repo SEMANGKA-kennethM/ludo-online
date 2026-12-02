@@ -19,6 +19,7 @@ const globalIndex = (k, p) => (START[k] + p) % 52;
 // ---------- Turn timer ----------
 const TURN_MS = (Number(process.env.TURN_SECONDS) || 20) * 1000;   // time to roll, and again to pick a token
 const AFK_LIMIT = 3;        // missed turns in a row before others are offered "Leave game"
+const AUTO_DELAY_MS = 900;  // pause before auto-play rolls or moves, so others can follow along
 
 // ---------- Weighted dice / game modes ----------
 // Every face starts with weight 1, and each rule adds a boost on top:
@@ -35,9 +36,22 @@ const MODES = {
   balanced: { label: 'Balanced', desc: 'Gentle nudges: captures, getting out of base, escaping danger. The leader gets fewer.',
               capture: 0.5, six: 0.35, safety: 0.4, home: 0.4, comeback: 0.5, streak: 0.5 },
   chaos:    { label: 'Chaos',    desc: 'Captures everywhere, huge comebacks. Nobody is safe.',
-              capture: 1.6, six: 0.6,  safety: 0,   home: 0.2, comeback: 1.0, streak: 0 },
+              capture: 3.2, six: 1.2,  safety: 0,   home: 0.6, comeback: 1.5, streak: 0 },
 };
 const DEFAULT_MODE = 'balanced';
+
+// ---------- Lucky names ----------
+// A player whose name matches (case and spaces ignored) gets better dice in every mode:
+// strong capture / escape / finishing boosts, extra 6s while tokens are in base, and
+// opponents are much less likely to roll the number that would capture them.
+// Set LUCKY_NAMES (comma-separated) in the environment to override the default list.
+const LUCKY_NAMES = (process.env.LUCKY_NAMES || 'sayang').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const LUCKY = {
+  capture: 2.5, six: 1.0, safety: 1.5, home: 1.5,
+  sixPerBaseToken: 0.4,   // extra weight on 6 per token in base
+  shieldFactor: 0.25,     // opponents' chance of a number that captures a lucky token is x0.25
+};
+const isLucky = p => LUCKY_NAMES.includes(String(p.name || '').trim().toLowerCase());
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 const newSecret = () => crypto.randomBytes(16).toString('hex');
@@ -87,9 +101,70 @@ class Room {
 
   stopTurnTimer() {
     clearTimeout(this.turnTimer);
+    clearTimeout(this.autoTimer);
     this.turnTimer = null;
+    this.autoTimer = null;
     this.deadline = null;
     this.turnKey = '';
+  }
+
+  // ---------- Auto-play ----------
+  setAuto(p, on) {
+    if (this.phase !== 'playing') throw new Error('Auto-play works during a game');
+    p.auto = !!on;
+    if (on) p.missed = 0;
+    this.stopTurnTimer();   // re-arm on the next broadcast, so auto kicks in right away
+  }
+
+  autoAct() {
+    this.autoTimer = null;
+    if (this.phase !== 'playing' || this.timer) return;
+    const p = this.current();
+    if (!p.auto) return;
+    // Nobody is watching: pause until someone comes back
+    if (!this.players.some(x => !x.left && this.isOnline(x.id))) { this.stopTurnTimer(); return; }
+    try {
+      if (this.awaiting) this.doMove(p, this.chooseToken(p));
+      else this.roll(p.id);
+    } catch { /* state changed underneath us; the next broadcast re-arms */ }
+    this.broadcast();
+  }
+
+  // Is an opponent 1-6 squares behind track position g (and able to reach it)?
+  threatenedAt(p, g) {
+    return this.players.some(o => o !== p && !o.left && o.tokens.some(q => {
+      if (q < 0 || q > LAST_TRACK) return false;
+      const behind = (g - globalIndex(o.color, q) + 52) % 52;
+      return behind >= 1 && behind <= 6 && q + behind <= LAST_TRACK;
+    }));
+  }
+
+  // Pick the best legal token for the current dice (used by auto-play)
+  chooseToken(p) {
+    const d = this.dice;
+    let best = this.legal[0], bestScore = -Infinity;
+    for (const i of this.legal) {
+      const from = p.tokens[i], to = from === -1 ? 0 : from + d;
+      const onTrack = t => t >= 0 && t <= LAST_TRACK;
+      const safeAt = t => t > LAST_TRACK || SAFE.has(globalIndex(p.color, t));
+      let s = to / 10;                                       // small tiebreak: progress
+      if (onTrack(to) && !safeAt(to)) {
+        const g = globalIndex(p.color, to);
+        const capture = this.players.some(o => o !== p && !o.left &&
+          o.tokens.some(q => q >= 0 && q <= LAST_TRACK && globalIndex(o.color, q) === g));
+        if (capture) s += 100;
+        if (this.threatenedAt(p, g)) s -= 35;                // don't walk into danger
+      }
+      if (to === HOME) s += 80;
+      if (from === -1) s += 60;                              // get tokens out of base
+      if (to > LAST_TRACK && to < HOME) s += 30;             // into the home lane
+      else if (onTrack(to) && safeAt(to)) s += 20;           // onto a safe square
+      if (onTrack(from) && !safeAt(from) && this.threatenedAt(p, globalIndex(p.color, from))) {
+        s += safeAt(to) ? 40 : 15;                           // escape a threat
+      }
+      if (s > bestScore) { bestScore = s; best = i; }
+    }
+    return best;
   }
 
   // (Re)start the turn clock whenever the game starts waiting on a new action
@@ -102,6 +177,7 @@ class Room {
     if (!waiting) return;
     this.deadline = Date.now() + TURN_MS;
     this.turnTimer = setTimeout(() => this.turnTimedOut(), TURN_MS);
+    if (this.current().auto) this.autoTimer = setTimeout(() => this.autoAct(), AUTO_DELAY_MS);
   }
 
   turnTimedOut() {
@@ -169,7 +245,7 @@ class Room {
         id: p.id, name: p.name, color: p.color, tokens: p.tokens,
         online: this.isOnline(p.id),
         rank: this.winners.indexOf(p.id) + 1 || null,
-        missed: p.missed, left: p.left,
+        missed: p.missed, left: p.left, auto: !!p.auto,
       })),
       mode: this.mode,
       modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.label, desc: m.desc })),
@@ -204,7 +280,7 @@ class Room {
     if (this.players.length < 2) throw new Error('Need at least 2 players');
     const layouts = { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3] };
     const order = layouts[this.players.length];
-    this.players.forEach((p, i) => { p.color = order[i]; p.tokens = [-1, -1, -1, -1]; p.missed = 0; p.left = false; p.recentRolls = []; });
+    this.players.forEach((p, i) => { p.color = order[i]; p.tokens = [-1, -1, -1, -1]; p.missed = 0; p.left = false; p.recentRolls = []; p.auto = false; });
     this.resetGame();
     this.phase = 'playing';
     this.turn = crypto.randomInt(this.players.length);
@@ -217,14 +293,21 @@ class Room {
 
   // Face weights for player p's next roll under the room's game mode
   diceWeights(p) {
-    const M = MODES[this.mode] || MODES[DEFAULT_MODE];
+    const base = MODES[this.mode] || MODES[DEFAULT_MODE];
+    const lucky = isLucky(p);
+    // Lucky players get at least the LUCKY boosts, whatever the mode
+    const M = lucky
+      ? Object.fromEntries(Object.keys(base).map(k => [k, typeof base[k] === 'number' ? Math.max(base[k], LUCKY[k] ?? 0) : base[k]]))
+      : base;
     const boost = [0, 0, 0, 0, 0, 0, 0];
     const opps = this.players.filter(o => o !== p && !o.left);
     const onTrack = t => t >= 0 && t <= LAST_TRACK;
 
     // capture: numbers that land one of my tokens on an opponent
+    // (non-lucky players get no help capturing a lucky player's tokens)
     const targets = new Set();
     for (const o of opps) for (const q of o.tokens) {
+      if (!lucky && isLucky(o)) continue;
       if (onTrack(q) && !SAFE.has(globalIndex(o.color, q))) targets.add(globalIndex(o.color, q));
     }
     const hits = new Set();
@@ -238,6 +321,7 @@ class Room {
       const inBase = pl => pl.tokens.filter(t => t === -1).length;
       const diff = inBase(p) - opps.reduce((s, o) => s + inBase(o), 0) / opps.length;
       if (diff > 0) boost[6] += M.six * diff;
+      if (lucky) boost[6] += LUCKY.sixPerBaseToken * inBase(p);   // lucky: any token in base helps
     }
 
     // safety: a token with an opponent 1-6 squares behind it can escape to a safe square / home lane
@@ -274,8 +358,25 @@ class Room {
       const gap = opps.reduce((s, o) => s + score(o), 0) / opps.length - score(p);   // >0 means I'm behind
       scale = Math.min(2.5, Math.max(0.2, 1 + M.comeback * gap / 60));
     }
+    if (lucky) scale = Math.max(scale, 1);   // lucky players keep full boosts even when leading
 
     const w = boost.map((b, d) => d === 0 ? 0 : 1 + b * scale);
+
+    // Rolling against a lucky player: numbers that would capture their tokens are much less likely
+    if (!lucky) {
+      for (const o of opps) {
+        if (!isLucky(o)) continue;
+        for (const q of o.tokens) {
+          if (!onTrack(q) || SAFE.has(globalIndex(o.color, q))) continue;
+          const g = globalIndex(o.color, q);
+          for (const t of p.tokens) if (onTrack(t)) {
+            for (let d = 1; d <= 6; d++) {
+              if (t + d <= LAST_TRACK && globalIndex(p.color, t + d) === g) w[d] *= LUCKY.shieldFactor;
+            }
+          }
+        }
+      }
+    }
 
     // streak: the same number twice in a row becomes less likely a third time
     const [x, y] = p.recentRolls || [];
@@ -523,6 +624,7 @@ const server = http.createServer(async (req, res) => {
         switch (body.type) {
           case 'start': room.start(player.id); break;
           case 'roll': room.roll(player.id); break;
+          case 'auto': room.setAuto(player, body.on); break;
           case 'mode':
             if (player.id !== room.hostId) throw new Error('Only the host can change the mode');
             if (room.phase !== 'lobby') throw new Error('Change the mode before starting');

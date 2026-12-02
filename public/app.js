@@ -247,7 +247,7 @@
     ensureTokens();
     const me = myPlayer();
     const cur = state.players[state.turn];
-    const myMove = state.phase === 'playing' && cur && cur.id === session.pid && state.awaiting && !state.busy;
+    const myMove = state.phase === 'playing' && cur && cur.id === session.pid && !me.auto && state.awaiting && !state.busy;
     const animating = Object.keys(overrides).length > 0;
 
     const groups = {};
@@ -344,7 +344,7 @@
       const badge = document.createElement('span'); badge.className = 'badge';
       badge.textContent = p.left ? 'left'
         : p.rank ? MEDAL[p.rank - 1]
-        : (home ? `${home}/4` : '') + (p.missed >= state.afkLimit ? ' 💤' : p.online ? '' : ' ⚠︎');
+        : (home ? `${home}/4` : '') + (p.auto ? ' 🤖' : '') + (p.missed >= state.afkLimit ? ' 💤' : p.online ? '' : ' ⚠︎');
       chip.append(badge);
       box.append(chip);
     }
@@ -354,7 +354,7 @@
     const cur = state.players[state.turn];
     const me = myPlayer();
     const myTurn = state.phase === 'playing' && cur.id === me.id;
-    const canRoll = myTurn && !state.awaiting && !state.busy && !rolling;
+    const canRoll = myTurn && !me.auto && !state.awaiting && !state.busy && !rolling;
     dice.style.setProperty('--c', HEX[COLORS[cur.color]]);
     dice.classList.toggle('ready', canRoll);
     dice.classList.toggle('idle', !myTurn);
@@ -362,6 +362,7 @@
     let text;
     if (state.phase === 'finished') text = 'Game over';
     else if (me.rank) text = `You finished #${me.rank}! ${cur.name}'s turn`;
+    else if (myTurn && me.auto) text = 'Auto-playing your turn…';
     else if (myTurn) text = state.busy || rolling ? '…' : state.awaiting ? 'Tap a glowing token' : 'Your turn — tap the dice';
     else text = `${cur.name}'s turn` + (cur.online ? '' : ' (offline)');
     const mode = state.modes.find(m => m.id === state.mode);
@@ -374,7 +375,17 @@
     const afk = state.phase === 'playing' &&
       state.players.some(p => p.id !== me.id && !p.left && !p.rank && p.missed >= state.afkLimit);
     $('quitBtn').classList.toggle('hidden', !afk);
+
+    const ab = $('autoBtn');
+    ab.classList.toggle('hidden', state.phase !== 'playing' || !!me.rank);
+    ab.classList.toggle('on', !!me.auto);
+    ab.textContent = me.auto ? 'Auto-play ON' : 'Auto-play';
   }
+
+  $('autoBtn').onclick = () => {
+    const me = myPlayer();
+    act('auto', { on: !me.auto });
+  };
 
   $('quitBtn').onclick = async () => {
     if (!confirm('Leave this game? You will forfeit and the others keep playing.')) return;

@@ -24,6 +24,12 @@ The game runs as one Node web service, `node server.js`. The server reads its po
   - When a player misses 3 turns in a row, the other players see a **Leave game** button.
   - A player who leaves gives up the game. The others keep playing, and if only one is left, that player wins.
 
+## Auto-play
+Tap **🤖 Auto-play** during a game and the server plays your turns for you, about one action a second. It keeps going even if your phone locks.
+- How it picks a token: capture if it can, then finish a token, then bring a token out of base, then move into the home lane or onto a safe square, then escape a token that's under threat. It also avoids moving onto a square right in front of an opponent.
+- Tap the button again to take back control.
+- Other players see a 🤖 next to your name while auto-play is on.
+
 ## Dice modes
 | Mode | What it does |
 |---|---|
@@ -41,4 +47,4 @@ The **Balanced** nudges, each added on top of the normal odds:
 
 To tune the modes, change the numbers in the `MODES` table at the top of `server.js`. In testing:
 - In Balanced, a capture number comes up about 24% of the time instead of 17%.
-- In Chaos, a capture number comes up about 40% of the time, and a 6 about 45% when you're stuck in base.
+- In Chaos, a capture number comes up about 58% of the time, and a 6 about 62% when you're stuck in base.

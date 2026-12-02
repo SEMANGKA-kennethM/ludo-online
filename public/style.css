@@ -165,6 +165,13 @@ svg#board {
 @keyframes blink { 50% { opacity: .35; } }
 .status-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .btn.quit { background: #b3261e; color: #fff; padding: 8px 16px; font-size: 14px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.btn.auto {
+  background: rgba(255,255,255,.12); color: #fff; padding: 8px 14px; font-size: 14px;
+  border: 2px solid rgba(255,255,255,.25);
+}
+.btn.auto::before { content: "🤖 "; }
+.btn.auto.on { background: #35c46a; border-color: #35c46a; color: #0d1028; }
 .dice.idle { opacity: .55; cursor: default; }
 .dice:active { transform: translateY(4px); box-shadow: 0 2px 0 #c9ccde, 0 6px 14px rgba(0,0,0,.4); }
 .dice.rolling { animation: shake .5s linear; }
