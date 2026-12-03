@@ -2,30 +2,11 @@
   'use strict';
   const $ = id => document.getElementById(id);
 
-  // ---------- Board geometry (15x15 grid) ----------
-  const COLORS = ['red', 'green', 'yellow', 'blue'];
-  const HEX = { red: '#e53935', green: '#2e9d48', yellow: '#f6c90e', blue: '#1e7be0' };
-  const LIGHT = { red: '#fbd3d2', green: '#cdeed6', yellow: '#fdf1bd', blue: '#cfe3fb' };
-  const START = [0, 13, 26, 39];
-  const SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
-
-  const rotCell = ([r, c], n) => { for (let i = 0; i < n; i++) [r, c] = [c, 14 - r]; return [r, c]; };
-  const rotPt = ([x, y], n) => { for (let i = 0; i < n; i++) [x, y] = [15 - y, x]; return [x, y]; };
-
-  const Q = [[6, 1], [6, 2], [6, 3], [6, 4], [6, 5], [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6], [0, 7], [0, 8]];
-  const TRACK = [];
-  for (let k = 0; k < 4; k++) for (const cell of Q) TRACK.push(rotCell(cell, k));
-  const HOMECOL = [0, 1, 2, 3].map(k => [1, 2, 3, 4, 5].map(c => rotCell([7, c], k)));
-  const BASE_SPOTS = [0, 1, 2, 3].map(k => [[2, 2], [4, 2], [2, 4], [4, 4]].map(p => rotPt(p, k)));
-  const FINISH = [0, 1, 2, 3].map(k => rotPt([6.6, 7.5], k));
-  const center = ([r, c]) => [c + 0.5, r + 0.5];
-
-  function tokenXY(k, prog, i) {
-    if (prog === -1) return BASE_SPOTS[k][i];
-    if (prog === 56) return FINISH[k];
-    if (prog > 50) return center(HOMECOL[k][prog - 51]);
-    return center(TRACK[(START[k] + prog) % 52]);
-  }
+  // ---------- Boards (public/boards/*.js) ----------
+  const { COLORS, HEX } = window.PALETTE;
+  const BOARDS = window.BOARDS;
+  let board = BOARDS.ludo, boardKey = '', boardView = [15, 15];
+  const gameLabel = id => ({ ludo: 'Ludo', ular: 'Ular Tangga' })[id] || 'Ludo';
 
   // ---------- Session / networking ----------
   let session = JSON.parse(localStorage.getItem('ludo.session') || 'null');
@@ -100,10 +81,20 @@
     return n;
   }
 
+  // Which game "Create a game" makes (remembered on this phone)
+  let pickedGame = localStorage.getItem('ludo.game') === 'ular' ? 'ular' : 'ludo';
+  function renderHomeGames() {
+    for (const b of document.querySelectorAll('#homeGames .mode')) b.classList.toggle('on', b.dataset.game === pickedGame);
+  }
+  for (const b of document.querySelectorAll('#homeGames .mode')) {
+    b.onclick = () => { pickedGame = b.dataset.game; localStorage.setItem('ludo.game', pickedGame); renderHomeGames(); };
+  }
+  renderHomeGames();
+
   $('createBtn').onclick = async () => {
     const name = getName(); if (!name) return;
     $('createBtn').disabled = true;
-    try { saveSession(await api('/api/create', { name })); connect(); }
+    try { saveSession(await api('/api/create', { name, game: pickedGame })); connect(); }
     catch (e) { $('homeError').textContent = e.message; }
     $('createBtn').disabled = false;
   };
@@ -124,13 +115,17 @@
   const inviteURL = () => `${location.origin}/?room=${state.code}`;
   $('shareBtn').onclick = async () => {
     const url = inviteURL();
-    if (navigator.share) { try { await navigator.share({ title: 'Ludo', text: `Join my Ludo game! Code ${state.code}`, url }); return; } catch { return; } }
+    const label = gameLabel(state.game);
+    if (navigator.share) { try { await navigator.share({ title: label, text: `Join my ${label} game! Code ${state.code}`, url }); return; } catch { return; } }
     try { await navigator.clipboard.writeText(url); toast('Link copied'); }
     catch { const i = $('inviteLink'); i.select(); document.execCommand('copy'); toast('Link copied'); }
   };
   $('startBtn').onclick = () => act('start');
   $('leaveBtn').onclick = async () => { await act('leave'); clearSession(); goHome(); };
   $('againBtn').onclick = () => act('restart');
+  $('againNewBtn').onclick = () => act('restart', { shuffle: true });
+  $('classicBoardBtn').onclick = () => act('board', { layout: 'classic' });
+  $('newBoardBtn').onclick = () => act('board', { layout: 'random' });
 
   function renderLobby() {
     $('lobbyCode').textContent = state.code;
@@ -147,6 +142,46 @@
     });
     const isHost = state.hostId === session.pid;
 
+    // Game choice (host only; a game can't be picked if the room has more players than it allows)
+    const gbox = $('gamePick'); gbox.innerHTML = '';
+    for (const g of state.games) {
+      const b = document.createElement('button');
+      b.className = 'mode' + (g.id === state.game ? ' on' : '');
+      b.disabled = !isHost || (g.id !== state.game && state.players.length > g.max);
+      const t = document.createElement('b'); t.textContent = g.label;
+      const d = document.createElement('span'); d.textContent = g.desc;
+      b.append(t, d);
+      b.onclick = () => { if (g.id !== state.game) act('game', { game: g.id }); };
+      gbox.append(b);
+    }
+
+    // Ular Tangga: board preview, and the host can switch between classic and a new random layout
+    const ular = state.game === 'ular';
+    $('ularOpts').classList.toggle('hidden', !ular);
+    if (ular) {
+      const prev = $('preview'), key = BOARDS.ular.key(state);
+      if (prev.dataset.key !== key) {
+        const n = state.board.size;
+        prev.setAttribute('viewBox', `0 0 ${n} ${n}`);
+        prev.innerHTML = BOARDS.ular.build(state);
+        prev.dataset.key = key;
+      }
+      $('boardName').textContent = state.classicBoard ? 'Classic layout' : 'Random layout';
+      const sbox = $('sizePick'); sbox.innerHTML = '';
+      for (const z of state.sizes) {
+        const b = document.createElement('button');
+        b.className = 'mode' + (z.size === state.boardSize ? ' on' : '');
+        b.disabled = !isHost;
+        const t = document.createElement('b'); t.textContent = z.label;
+        const d = document.createElement('span'); d.textContent = z.desc;
+        b.append(t, d);
+        b.onclick = () => { if (z.size !== state.boardSize) act('size', { size: z.size }); };
+        sbox.append(b);
+      }
+      $('classicBoardBtn').classList.toggle('hidden', !isHost || state.classicBoard);
+      $('newBoardBtn').classList.toggle('hidden', !isHost);
+    }
+
     const box = $('modes'); box.innerHTML = '';
     for (const m of state.modes) {
       const b = document.createElement('button');
@@ -162,7 +197,7 @@
     $('startBtn').classList.toggle('hidden', !isHost);
     $('startBtn').disabled = state.players.length < 2;
     $('lobbyWait').textContent = isHost
-      ? (state.players.length < 2 ? 'Waiting for at least one more player…' : `${state.players.length} players ready (max 4)`)
+      ? (state.players.length < 2 ? 'Waiting for at least one more player…' : `${state.players.length} players ready (max ${state.maxPlayers})`)
       : 'Waiting for the host to start…';
   }
 
@@ -171,54 +206,30 @@
   let tokenEls = {};      // "pid:i" -> <g>
   let tokenSig = '';
 
-  function star(cx, cy, R, fill) {
-    let pts = [];
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? R * 0.45 : R, a = -Math.PI / 2 + i * Math.PI / 5;
-      pts.push((cx + r * Math.cos(a)).toFixed(3) + ',' + (cy + r * Math.sin(a)).toFixed(3));
-    }
-    return `<polygon points="${pts.join(' ')}" fill="${fill}"/>`;
-  }
-
+  // (Re)draw the board when the game or the layout changes
   function buildBoard() {
-    let s = `<g id="rot"><rect x="0" y="0" width="15" height="15" fill="#fff"/>`;
-    for (let k = 0; k < 4; k++) {
-      const col = HEX[COLORS[k]];
-      const box = (a, b) => {
-        const p1 = rotPt(a, k), p2 = rotPt(b, k);
-        return { x: Math.min(p1[0], p2[0]), y: Math.min(p1[1], p2[1]), w: Math.abs(p1[0] - p2[0]), h: Math.abs(p1[1] - p2[1]) };
-      };
-      const b = box([0, 0], [6, 6]), inner = box([0.8, 0.8], [5.2, 5.2]);
-      s += `<rect x="${b.x}" y="${b.y}" width="6" height="6" fill="${col}"/>`;
-      s += `<rect x="${inner.x}" y="${inner.y}" width="${inner.w}" height="${inner.h}" rx="0.6" fill="#fff"/>`;
-      for (const [x, y] of BASE_SPOTS[k]) s += `<circle cx="${x}" cy="${y}" r="0.62" fill="${LIGHT[COLORS[k]]}" stroke="${col}" stroke-width="0.1"/>`;
-      for (const [r, c] of HOMECOL[k]) s += `<rect x="${c}" y="${r}" width="1" height="1" fill="${col}" stroke="#7d8299" stroke-width="0.04"/>`;
-      const tri = [[6, 6], [6, 9], [7.5, 7.5]].map(p => rotPt(p, k).join(',')).join(' ');
-      s += `<polygon points="${tri}" fill="${col}" stroke="#fff" stroke-width="0.05"/>`;
-    }
-    TRACK.forEach(([r, c], i) => {
-      const k = START.indexOf(i);
-      s += `<rect x="${c}" y="${r}" width="1" height="1" fill="${k >= 0 ? HEX[COLORS[k]] : '#fff'}" stroke="#7d8299" stroke-width="0.04"/>`;
-      if (SAFE.includes(i)) s += star(c + 0.5, r + 0.5, 0.36, k >= 0 ? 'rgba(255,255,255,.75)' : '#c3c7d9');
-    });
-    s += `<rect x="0" y="0" width="15" height="15" fill="none" stroke="#7d8299" stroke-width="0.08"/>`;
-    s += `<g id="tokens"></g></g>`;
-    svg.innerHTML = s;
+    board = BOARDS[state.game] || BOARDS.ludo;
+    const key = board.key(state);
+    if (key === boardKey) return;
+    boardKey = key;
+    boardView = board.view(state);
+    svg.setAttribute('viewBox', `0 0 ${boardView[0]} ${boardView[1]}`);
+    svg.innerHTML = board.build(state);
     tokenEls = {}; tokenSig = '';
+    sizeBoard();
   }
-  buildBoard();
 
   function ensureTokens() {
-    const sig = state.players.map(p => p.id + p.color + (p.left ? 'x' : '')).join('|');
+    const sig = boardKey + '#' + state.players.map(p => p.id + p.color + (p.left ? 'x' : '')).join('|');
     if (sig === tokenSig) return;
     tokenSig = sig;
-    const layer = svg.querySelector('#tokens');
+    const layer = svg.querySelector('.tokens');
     layer.innerHTML = ''; tokenEls = {};
     const NS = 'http://www.w3.org/2000/svg';
     for (const p of state.players) {
       if (p.color == null || p.left) continue;
       const hex = HEX[COLORS[p.color]];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < board.tokens; i++) {
         const g = document.createElementNS(NS, 'g');
         g.setAttribute('class', 'tok');
         g.innerHTML = `<g class="inner">
@@ -256,22 +267,25 @@
       if (p.color == null || p.left) continue;
       p.tokens.forEach((t, i) => {
         const key = p.id + ':' + i;
-        const prog = key in overrides ? overrides[key] : t;
-        const [x, y] = tokenXY(p.color, prog, i);
+        const ov = key in overrides ? overrides[key] : t;
+        const [x, y] = ov && ov.xy ? ov.xy : board.xy(p, ov, i);
         const gk = x.toFixed(2) + ',' + y.toFixed(2);
         const it = { key, x, y, gk, legal: myMove && !animating && p.id === me.id && state.legal.includes(i) };
         (groups[gk] = groups[gk] || []).push(it);
         items.push(it);
       });
     }
-    const OFF = { 2: [[-.2, 0], [.2, 0]], 3: [[-.2, -.17], [.2, -.17], [0, .2]], 4: [[-.2, -.2], [.2, -.2], [-.2, .2], [.2, .2]] };
+    const OFF = {
+      2: [[-.2, 0], [.2, 0]], 3: [[-.2, -.17], [.2, -.17], [0, .2]], 4: [[-.2, -.2], [.2, -.2], [-.2, .2], [.2, .2]],
+      5: [[-.24, -.2], [0, -.2], [.24, -.2], [-.12, .2], [.12, .2]], 6: [[-.24, -.2], [0, -.2], [.24, -.2], [-.24, .2], [0, .2], [.24, .2]],
+    };
     for (const it of items) {
       const g = tokenEls[it.key]; if (!g) continue;
       const grp = groups[it.gk], n = grp.length;
       let dx = 0, dy = 0, sc = 1;
       if (n > 1) {
-        const offs = OFF[Math.min(n, 4)], idx = grp.indexOf(it) % offs.length;
-        [dx, dy] = offs[idx]; sc = n > 2 ? 0.62 : 0.72;
+        const offs = OFF[Math.min(n, 6)], idx = grp.indexOf(it) % offs.length;
+        [dx, dy] = offs[idx]; sc = n > 4 ? 0.5 : n > 2 ? 0.62 : 0.72;
       }
       g.style.transform = `translate(${it.x}px, ${it.y}px)`;
       g.querySelector('.inner').style.transform = `translate(${dx}px, ${dy}px) scale(${sc})`;
@@ -284,13 +298,21 @@
     const mover = m.pid + ':' + m.token;
     overrides = { [mover]: m.from };
     for (const c of m.captured) overrides[c.pid + ':' + c.token] = c.from;
-    const steps = [];
-    if (m.from === -1) steps.push(0); else for (let p = m.from + 1; p <= m.to; p++) steps.push(p);
+    const frames = board.frames(m, state);
+    const el = () => tokenEls[mover];
     let i = 0;
     const tick = () => {
       if (seq !== animSeq) return;
-      if (i < steps.length) { overrides[mover] = steps[i++]; renderTokens(); setTimeout(tick, 170); }
-      else { overrides = {}; renderTokens(); }
+      if (i < frames.length) {
+        const f = frames[i++];
+        overrides[mover] = f.xy ? { xy: f.xy } : f.prog;
+        if (el()) el().style.transition = `transform ${Math.max(20, f.ms - 10)}ms ${f.ease || 'ease-out'}`;
+        renderTokens();
+        setTimeout(tick, f.ms);
+      } else {
+        if (el()) el().style.transition = '';
+        overrides = {}; renderTokens();
+      }
     };
     renderTokens();
     setTimeout(tick, 40);
@@ -298,8 +320,9 @@
 
   function sizeBoard() {
     const wrap = $('boardWrap');
-    const size = Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight));
-    if (size > 0) { svg.style.width = size + 'px'; svg.style.height = size + 'px'; }
+    const [w, h] = boardView;
+    const scale = Math.min(wrap.clientWidth / w, wrap.clientHeight / h);
+    if (scale > 0) { svg.style.width = Math.floor(w * scale) + 'px'; svg.style.height = Math.floor(h * scale) + 'px'; }
   }
   new ResizeObserver(sizeBoard).observe($('boardWrap'));
   window.addEventListener('orientationchange', () => setTimeout(sizeBoard, 300));
@@ -329,7 +352,7 @@
 
   // ---------- Players / status ----------
   const myPlayer = () => state.players.find(p => p.id === session.pid);
-  const MEDAL = ['🥇', '🥈', '🥉', '4th'];
+  const MEDAL = ['🥇', '🥈', '🥉', '4th', '5th', '6th'];
 
   function renderPlayers() {
     const box = $('players'); box.innerHTML = '';
@@ -340,11 +363,11 @@
       const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = HEX[COLORS[p.color]];
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.id === session.pid ? 'You' : p.name;
       chip.append(dot, nm);
-      const home = p.tokens.filter(t => t === 56).length;
+      const prog = board.badge(p);
       const badge = document.createElement('span'); badge.className = 'badge';
       badge.textContent = p.left ? 'left'
         : p.rank ? MEDAL[p.rank - 1]
-        : (home ? `${home}/4` : '') + (p.auto ? ' 🤖' : '') + (p.missed >= state.afkLimit ? ' 💤' : p.online ? '' : ' ⚠︎');
+        : prog + (p.auto ? ' 🤖' : '') + (p.missed >= state.afkLimit ? ' 💤' : p.online ? '' : ' ⚠︎');
       chip.append(badge);
       box.append(chip);
     }
@@ -437,6 +460,7 @@
     }
     const isHost = state.hostId === session.pid;
     $('againBtn').classList.toggle('hidden', !isHost);
+    $('againNewBtn').classList.toggle('hidden', !isHost || state.game !== 'ular');
     $('againWait').textContent = isHost ? '' : 'Waiting for the host to start a new game…';
   }
 
@@ -462,9 +486,10 @@
       show('lobby'); renderLobby(); return;
     }
 
+    buildBoard();
     if ($('game').classList.contains('hidden')) show('game');
     const me = myPlayer();
-    svg.querySelector('#rot').setAttribute('transform', `rotate(${(3 - me.color) * 90} 7.5 7.5)`);
+    svg.querySelector('.rot').setAttribute('transform', board.rotation(me));
     ensureTokens();
 
     if (s.notice && s.notice.id !== seenNotice) { if (!first) toast(s.notice.text); seenNotice = s.notice.id; }

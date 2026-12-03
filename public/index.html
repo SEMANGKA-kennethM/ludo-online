@@ -6,11 +6,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Ludo">
+  <meta name="apple-mobile-web-app-title" content="Board Games">
   <meta name="theme-color" content="#161a33">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <title>Ludo Online</title>
+  <title>Ludo & Ular Tangga</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -20,14 +20,19 @@
       <div class="logo">
         <span class="d red"></span><span class="d green"></span><span class="d yellow"></span><span class="d blue"></span>
       </div>
-      <h1>Ludo</h1>
-      <p class="sub">Play online with friends</p>
+      <h1>Game Night</h1>
+      <p class="sub">Ludo &amp; Ular Tangga — play online with friends</p>
 
       <label class="field">
         <span>Your name</span>
         <input id="nameInput" maxlength="16" autocomplete="nickname" placeholder="e.g. Sam">
       </label>
 
+      <p class="label">Game</p>
+      <div id="homeGames" class="modes games">
+        <button class="mode" data-game="ludo"><b>Ludo</b><span>2–4 players</span></button>
+        <button class="mode" data-game="ular"><b>Ular Tangga</b><span>Snakes &amp; ladders, 2–6 players</span></button>
+      </div>
       <button id="createBtn" class="btn primary">Create a game</button>
 
       <div class="or"><span>or join one</span></div>
@@ -51,6 +56,18 @@
       </div>
       <p class="hint">Send this link to your friend, or have them enter the code.</p>
       <ul id="lobbyPlayers" class="plist"></ul>
+      <p class="label">Game</p>
+      <div id="gamePick" class="modes games"></div>
+      <div id="ularOpts" class="hidden">
+        <p class="label">Board size</p>
+        <div id="sizePick" class="modes games"></div>
+        <p class="label">Board · <span id="boardName"></span></p>
+        <svg id="preview" class="preview" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="board-btns">
+          <button id="classicBoardBtn" class="btn small">Classic layout</button>
+          <button id="newBoardBtn" class="btn small">🎲 New layout</button>
+        </div>
+      </div>
       <p class="label">Dice mode</p>
       <div id="modes" class="modes"></div>
       <button id="startBtn" class="btn primary">Start game</button>
@@ -89,12 +106,16 @@
       <h2>Game over</h2>
       <ol id="ranking" class="ranking"></ol>
       <button id="againBtn" class="btn primary">Play again</button>
+      <button id="againNewBtn" class="btn hidden" style="margin-top:8px">🎲 Play again on a new board</button>
       <p id="againWait" class="hint"></p>
     </div>
   </div>
 
   <div id="conn" class="conn hidden">Reconnecting…</div>
 
+  <script src="boards/palette.js"></script>
+  <script src="boards/ludo.js"></script>
+  <script src="boards/ular.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
