@@ -25,10 +25,10 @@ The game runs as one Node web service, `node server.js`. The server reads its po
   - A player who leaves gives up the game. The others keep playing, and if only one is left, that player wins.
 
 ## Auto-play
-Tap **🤖 Auto-play** during a game and the server plays your turns for you, about one action a second. It keeps going even if your phone locks.
+Tap **🤖 Auto-play** during a game and the server plays your turns for you. Before each roll or move it waits a random 1.0–3.0 seconds (in 0.1-second steps), so it looks like a person playing. It keeps going even if your phone locks.
 - How it picks a token: capture if it can, then finish a token, then bring a token out of base, then move into the home lane or onto a safe square, then escape a token that's under threat. It also avoids moving onto a square right in front of an opponent.
 - Tap the button again to take back control.
-- Other players see a 🤖 next to your name while auto-play is on.
+- Auto-play is private: only you see the 🤖 and the button turned on. Other players get no sign that it's on.
 
 ## Dice modes
 | Mode | What it does |

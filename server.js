@@ -19,7 +19,8 @@ const globalIndex = (k, p) => (START[k] + p) % 52;
 // ---------- Turn timer ----------
 const TURN_MS = (Number(process.env.TURN_SECONDS) || 20) * 1000;   // time to roll, and again to pick a token
 const AFK_LIMIT = 3;        // missed turns in a row before others are offered "Leave game"
-const AUTO_DELAY_MS = 900;  // pause before auto-play rolls or moves, so others can follow along
+// Auto-play waits a random 1.0-3.0 s (0.1 s steps) before each roll or move, so it looks like a person
+const autoDelay = () => (10 + Math.floor(Math.random() * 21)) * 100;
 
 // ---------- Weighted dice / game modes ----------
 // Every face starts with weight 1, and each rule adds a boost on top:
@@ -177,7 +178,7 @@ class Room {
     if (!waiting) return;
     this.deadline = Date.now() + TURN_MS;
     this.turnTimer = setTimeout(() => this.turnTimedOut(), TURN_MS);
-    if (this.current().auto) this.autoTimer = setTimeout(() => this.autoAct(), AUTO_DELAY_MS);
+    if (this.current().auto) this.autoTimer = setTimeout(() => this.autoAct(), autoDelay());
   }
 
   turnTimedOut() {
@@ -219,7 +220,7 @@ class Room {
     clearTimeout(w.timer);
     this.waiters.delete(w);
     if (!w.res.writableEnded && !w.res.destroyed) {
-      sendJSON(w.res, 200, { version: this.version, state: this.publicState() });
+      sendJSON(w.res, 200, { version: this.version, state: this.publicState(w.pid) });
     }
   }
 
@@ -236,7 +237,8 @@ class Room {
 
   say(text) { this.notice = { id: ++this.noticeId, text }; }
 
-  publicState() {
+  // Each player only sees their own auto-play flag
+  publicState(viewerPid) {
     return {
       code: this.code,
       phase: this.phase,
@@ -245,7 +247,7 @@ class Room {
         id: p.id, name: p.name, color: p.color, tokens: p.tokens,
         online: this.isOnline(p.id),
         rank: this.winners.indexOf(p.id) + 1 || null,
-        missed: p.missed, left: p.left, auto: !!p.auto,
+        missed: p.missed, left: p.left, auto: p.id === viewerPid && !!p.auto,
       })),
       mode: this.mode,
       modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.label, desc: m.desc })),
