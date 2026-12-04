@@ -20,6 +20,7 @@
   // ---------- Pieces ----------
   // Shapes as text rows ('#' = block). Each orientation is its own piece (no rotating in play).
   // tier: 0 easy filler ... 3 hardest. Families are picked by tier weight, then an orientation.
+  // rare: extra weight factor for families that should show up less often (the diagonals: 1/5 as often).
   const FAMILIES = [
     { name: 'single',   tier: 0, shapes: [['#']] },
     { name: 'line2',    tier: 0, shapes: [['##'], ['#', '#']] },
@@ -35,8 +36,8 @@
     { name: 'corner5',  tier: 2, shapes: [['###', '#..', '#..'], ['###', '..#', '..#'], ['#..', '#..', '###'], ['..#', '..#', '###']] },
     { name: 'T',        tier: 1, shapes: [['###', '.#.'], ['.#.', '###'], ['#.', '##', '#.'], ['.#', '##', '.#']] },
     { name: 'SZ',       tier: 1, shapes: [['.##', '##.'], ['##.', '.##'], ['#.', '##', '.#'], ['.#', '##', '#.']] },
-    { name: 'diag2',    tier: 1, shapes: [['#.', '.#'], ['.#', '#.']] },
-    { name: 'diag3',    tier: 2, shapes: [['#..', '.#.', '..#'], ['..#', '.#.', '#..']] },
+    { name: 'diag2',    tier: 1, rare: 0.2, shapes: [['#.', '.#'], ['.#', '#.']] },
+    { name: 'diag3',    tier: 2, rare: 0.2, shapes: [['#..', '.#.', '..#'], ['..#', '.#.', '#..']] },
   ];
   const PIECES = [];          // id -> { id, family, tier, cells: [[r,c]...], h, w }
   FAMILIES.forEach((f, fi) => {
@@ -124,10 +125,11 @@
     // tier weights shift from small pieces toward big/awkward ones as the game goes on
     const tierW = easy ? [1.4, 1.0, 0, 0] : [1.2 - 0.6 * d, 1.0, 0.45 + 0.65 * d, 0.15 + 0.5 * d];
     let total = 0;
-    for (const f of FAMILIES) total += tierW[f.tier];
+    const w = f => tierW[f.tier] * (f.rare || 1);
+    for (const f of FAMILIES) total += w(f);
     let x = rand(st) * total;
     let fam = FAMILIES[0];
-    for (const f of FAMILIES) { x -= tierW[f.tier]; if (x < 0) { fam = f; break; } }
+    for (const f of FAMILIES) { x -= w(f); if (x < 0) { fam = f; break; } }
     return fam.ids[randInt(st, fam.ids.length)];
   }
 

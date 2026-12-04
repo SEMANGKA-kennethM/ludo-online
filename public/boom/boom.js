@@ -27,7 +27,6 @@
   let sending = false;
   let onExit = () => {};
   let best = 0;
-  let busy = false;         // during clear animation
 
   // ---------- Layout ----------
   const grid = $('bbGrid'), wrap = $('bbBoardWrap'), tray = $('bbTray');
@@ -135,6 +134,19 @@
     setTimeout(() => f.remove(), big ? 1600 : 1000);
   }
 
+  // Cleared blocks pop on loose copies above the board, so the game never waits for the animation
+  function burst(boomed) {
+    const wrap = $('bbBoardWrap').getBoundingClientRect();
+    for (const [i, col] of boomed) {
+      const r = cells[i].getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'bb-cell f boom bb-burst c' + col;
+      Object.assign(b.style, { left: r.left - wrap.left + 'px', top: r.top - wrap.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      $('bbBoardWrap').append(b);
+      setTimeout(() => b.remove(), 400);
+    }
+  }
+
   // ---------- Actions ----------
   function act(a) {
     const before = st.board.slice();
@@ -150,16 +162,14 @@
       for (const [dr, dc] of p.cells) before[(a.r + dr) * N + a.c + dc] = placing.col;
       const boomed = [];
       for (let i = 0; i < N * N; i++) if (before[i] && !st.board[i]) boomed.push([i, before[i]]);
+      render();                                   // the board is ready for the next piece right away
       if (boomed.length) {
-        busy = true;
-        renderBoard();
-        for (const [i, col] of boomed) cells[i].className = 'bb-cell f boom c' + col;
-        setTimeout(() => { busy = false; render(); }, 380);
+        burst(boomed);                            // the clear animation plays on copies laid over it
         if (res.boardClear) floatText(`BOOM BOOM! ×${st.mult}`, true);
         else if (wasMono) floatText('Brilliant Escape!', true, 'escape');
         else if (res.combo > 1) floatText(`Combo ${res.combo}`, true, 'combo');
         floatText(`+${res.gain}`, false, 'gain');
-      } else render();
+      }
     } else render();
     if (st.over) showOver(null);
   }
@@ -204,7 +214,7 @@
   let drag = null;
   tray.addEventListener('pointerdown', e => {
     const slotDiv = e.target.closest('.bb-slot');
-    if (!slotDiv || !st || st.over || busy) return;
+    if (!slotDiv || !st || st.over) return;
     const s = +slotDiv.dataset.s, slot = st.slots[s];
     if (!slot) return;
     e.preventDefault();
