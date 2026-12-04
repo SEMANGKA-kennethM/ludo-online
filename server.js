@@ -418,6 +418,10 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req, 50 * 1024 * 1024);
         return sendJSON(res, 200, { ok: true, ...boom.importData(body), bootId: boom.bootId, rev: boom.rev });
       }
+      if (req.method === 'POST' && route === '/api/sync/remove') {   // admin: drop a name (test runs, rude names)
+        const body = await readBody(req);
+        return sendJSON(res, 200, { ok: true, ...boom.remove(body.name) });
+      }
       return sendJSON(res, 404, { error: 'Not found' });
     }
 

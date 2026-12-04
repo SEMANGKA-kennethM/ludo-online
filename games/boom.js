@@ -98,6 +98,16 @@ class BoomStore {
     for (const g of this.games.values()) if (g.updated < cutoff) this.finish(g);
   }
 
+  // Admin: remove a name from the leaderboard along with its unfinished games
+  remove(name) {
+    const key = nameKey(name);
+    const removed = this.board.delete(key);
+    let games = 0;
+    for (const g of [...this.games.values()]) if (nameKey(g.name) === key) { this.games.delete(g.gid); games++; }
+    if (removed || games) this.touch();
+    return { removed, games };
+  }
+
   // ---------- Sync with the N100 ----------
   exportData() {
     return {
