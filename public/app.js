@@ -57,7 +57,7 @@
 
   // ---------- Screens ----------
   function show(id) {
-    for (const s of ['home', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== id);
+    for (const s of ['home', 'lobby', 'game', 'boom']) $(s).classList.toggle('hidden', s !== id);
     if (id === 'game') sizeBoard();
   }
   function goHome(msg = '') {
@@ -82,9 +82,13 @@
   }
 
   // Which game "Create a game" makes (remembered on this phone)
-  let pickedGame = localStorage.getItem('ludo.game') === 'ular' ? 'ular' : 'ludo';
+  let pickedGame = ['ular', 'boom'].includes(localStorage.getItem('ludo.game')) ? localStorage.getItem('ludo.game') : 'ludo';
   function renderHomeGames() {
     for (const b of document.querySelectorAll('#homeGames .mode')) b.classList.toggle('on', b.dataset.game === pickedGame);
+    const solo = pickedGame === 'boom';
+    $('createBtn').textContent = solo ? 'Play Boom Boom' : 'Create a game';
+    $('homeTop').classList.toggle('hidden', !solo);
+    if (solo) window.Boom.showTop($('homeTopList'), $('nameInput').value.trim());
   }
   for (const b of document.querySelectorAll('#homeGames .mode')) {
     b.onclick = () => { pickedGame = b.dataset.game; localStorage.setItem('ludo.game', pickedGame); renderHomeGames(); };
@@ -93,6 +97,11 @@
 
   $('createBtn').onclick = async () => {
     const name = getName(); if (!name) return;
+    if (pickedGame === 'boom') {
+      $('homeError').textContent = '';
+      window.Boom.open(name, () => { show('home'); renderHomeGames(); });
+      return;
+    }
     $('createBtn').disabled = true;
     try { saveSession(await api('/api/create', { name, game: pickedGame })); connect(); }
     catch (e) { $('homeError').textContent = e.message; }

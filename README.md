@@ -57,6 +57,39 @@ Tap **🤖 Auto-play** during a game and the server plays your turns for you. Be
 - Tap the button again to take back control.
 - Auto-play is private: only you see the 🤖 and the button turned on. Other players get no sign that it's on.
 
+## Boom Boom (solo block puzzle)
+Pick **Boom Boom** on the home screen and tap **Play Boom Boom**. There's no room: you play alone, and your best score goes on a leaderboard for the whole site, under your name.
+
+- Drag pieces from the tray onto the 8×8 board. Pieces can't be rotated. A full row or full column clears.
+- **Pieces:**
+  - Single squares, and lines of 2–5
+  - 2×2 and 3×3 squares, and 2×3 rectangles
+  - Corners of 3 and 5 squares, L shapes, T shapes, S/Z shapes
+  - Diagonals of 2 and 3 squares
+- **Dealing:** you get 3 pieces at a time, and every set of 3 can always be placed in some order, though sometimes only after the first pieces clear lines.
+- **Difficulty:** it rises with time. Early sets have more small pieces and sometimes a piece that clears a line. Later sets have more big pieces, and more of them need clears first.
+- **Start:** a game starts either on an empty board or with some blocks already placed, all in one colour.
+- **Scoring:** these numbers are matched to a recording of real play.
+  - 1 point per square placed.
+  - A placement that clears lines scores 40, 78, 120, 165, 210 or 260 for 1, 2, 3, 4, 5 or 6+ lines, multiplied by the **combo**.
+  - The combo goes up by 1 with each placement that clears. It ends after 3 placements in a row without a clear.
+  - A ❤ behind the score shows a running combo, and it fades on the last placement before the combo ends.
+  - Clearing the whole board gives a 360 bonus and adds +1 to a **board bonus multiplier**, which multiplies all your points for the rest of the game.
+- **The sign:** when the pieces can't all go in without clearing first, every block on the board turns one colour. Clearing a line while it shows gets a **Brilliant Escape!**
+- **💡 Hint**, 3 per game: shows the best place for one of your pieces.
+- **❤ Lives**, 5 per game: when nothing fits, spend a life to get 3 new pieces that fit easily. The game is over when nothing fits and no lives are left.
+- **Resume:** leave mid-game and your game is waiting the next time you tap Play, on the same device or under the same name on another device. **New game** ends the current one and counts its score.
+- **No fake scores:** your phone plays the game, and the server replays every move with the same engine (`public/boom/core.js`). The score on the leaderboard is the server's.
+
+### Keeping the scores: the N100 sync
+The game server keeps Boom Boom scores in memory, which Render clears on every restart. The home PC (N100) keeps the permanent copy:
+- Every 30 seconds, `n100/boom-sync.js` downloads the scores and unfinished games, and saves them under `C:\BoomSync\data`, with one dated backup a day kept for 90 days.
+- When the server has restarted and lost them, the same program pushes its copy back within a second.
+- The N100 does all the connecting, so the home network needs no open ports.
+- The N100's polling also keeps the free Render service awake, so there's no slow first load.
+- **Token:** the server only answers sync requests that carry the `SYNC_TOKEN` environment variable set on Render. The same token goes in the N100's `config.json`.
+- **Install:** on the N100, in PowerShell as Administrator, run `n100\install.ps1 -Server https://<your-site> -Token <SYNC_TOKEN>`. It needs Node.js.
+
 ## Dice modes
 Each game has its own **Classic**, **Balanced** and **Chaos** modes.
 

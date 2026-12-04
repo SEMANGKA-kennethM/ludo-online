@@ -14,6 +14,13 @@ const Ular = require('./games/ular');
 const GAMES = { ludo: Ludo, ular: Ular };
 const DEFAULT_GAME = 'ludo';
 
+// Boom Boom (solo block puzzle) keeps its games and leaderboard here. The N100 at home pulls a copy
+// through /api/sync (protected by SYNC_TOKEN) and pushes it back after a restart.
+const { BoomStore } = require('./games/boom');
+const boom = new BoomStore();
+const SYNC_TOKEN = process.env.SYNC_TOKEN || '';
+if (!SYNC_TOKEN) boom.restored = true;   // no N100 sync configured: nothing to wait for
+
 // ---------- Turn timer ----------
 const TURN_MS = (Number(process.env.TURN_SECONDS) || 20) * 1000;   // time to roll, and again to pick a token
 const AFK_LIMIT = 3;        // missed turns in a row before others are offered "Leave game"
@@ -341,10 +348,10 @@ function sendJSON(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
-function readBody(req) {
+function readBody(req, limit = 10000) {
   return new Promise((resolve, reject) => {
     let data = '';
-    req.on('data', ch => { data += ch; if (data.length > 10000) { reject(new Error('Too large')); req.destroy(); } });
+    req.on('data', ch => { data += ch; if (data.length > limit) { reject(new Error('Too large')); req.destroy(); } });
     req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch { reject(new Error('Bad JSON')); } });
   });
 }
@@ -383,6 +390,35 @@ const server = http.createServer(async (req, res) => {
       if (!player) return sendJSON(res, 404, { error: 'Room or player not found' });
       res.on('error', () => {});
       return room.poll(res, player.id, Number(q.get('since')));
+    }
+
+    // ---------- Boom Boom (solo) ----------
+    if (route.startsWith('/api/boom/')) {
+      if (req.method === 'GET' && route === '/api/boom/top') return sendJSON(res, 200, boom.top(url.searchParams.get('name')));
+      if (req.method !== 'POST') return sendJSON(res, 405, { error: 'Use POST' });
+      const body = await readBody(req, 50000);
+      if (route === '/api/boom/start') {
+        return sendJSON(res, 200, boom.start(cleanName(body.name), String(body.device || '').slice(0, 40), !!body.fresh));
+      }
+      if (route === '/api/boom/act') {
+        return sendJSON(res, 200, boom.act(String(body.gid), String(body.token), Number(body.from), body.actions));
+      }
+      return sendJSON(res, 404, { error: 'Unknown endpoint' });
+    }
+
+    // ---------- Sync for the N100 (pull a copy; push it back after a restart) ----------
+    if (route.startsWith('/api/sync/')) {
+      if (!SYNC_TOKEN || req.headers.authorization !== 'Bearer ' + SYNC_TOKEN) return sendJSON(res, 404, { error: 'Not found' });
+      if (req.method === 'GET' && route === '/api/sync/export') {
+        const q = url.searchParams;
+        if (q.get('boot') === boom.bootId && Number(q.get('rev')) === boom.rev) { res.writeHead(204); return res.end(); }
+        return sendJSON(res, 200, { bootId: boom.bootId, rev: boom.rev, restored: boom.restored, data: boom.exportData() });
+      }
+      if (req.method === 'POST' && route === '/api/sync/import') {
+        const body = await readBody(req, 50 * 1024 * 1024);
+        return sendJSON(res, 200, { ok: true, ...boom.importData(body), bootId: boom.bootId, rev: boom.rev });
+      }
+      return sendJSON(res, 404, { error: 'Not found' });
     }
 
     if (req.method === 'POST' && route.startsWith('/api/')) {
@@ -477,6 +513,9 @@ if (require.main !== module) return;   // loaded by a test: don't start the serv
 
 // Notice players going offline (their polls stop arriving)
 setInterval(() => { for (const room of rooms.values()) room.checkOnline(); }, 4000);
+
+// Drop Boom Boom games nobody has touched in 30 days (they count on the leaderboard)
+setInterval(() => boom.cleanup(), 6 * 3600 * 1000);
 
 // Remove idle rooms (no one connected for 3 hours)
 setInterval(() => {

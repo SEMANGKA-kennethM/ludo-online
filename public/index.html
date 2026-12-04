@@ -10,8 +10,9 @@
   <meta name="theme-color" content="#161a33">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <title>Ludo & Ular Tangga</title>
+  <title>Game Night</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="boom/boom.css">
 </head>
 <body>
   <!-- Home -->
@@ -21,7 +22,7 @@
         <span class="d red"></span><span class="d green"></span><span class="d yellow"></span><span class="d blue"></span>
       </div>
       <h1>Game Night</h1>
-      <p class="sub">Ludo &amp; Ular Tangga — play online with friends</p>
+      <p class="sub">Ludo, Ular Tangga &amp; Boom Boom</p>
 
       <label class="field">
         <span>Your name</span>
@@ -31,9 +32,14 @@
       <p class="label">Game</p>
       <div id="homeGames" class="modes games">
         <button class="mode" data-game="ludo"><b>Ludo</b><span>2–4 players</span></button>
-        <button class="mode" data-game="ular"><b>Ular Tangga</b><span>Snakes &amp; ladders, 2–6 players</span></button>
+        <button class="mode" data-game="ular"><b>Ular Tangga</b><span>Snakes &amp; ladders, 2–6</span></button>
+        <button class="mode" data-game="boom"><b>Boom Boom</b><span>Block puzzle, solo</span></button>
       </div>
       <button id="createBtn" class="btn primary">Create a game</button>
+      <div id="homeTop" class="hidden">
+        <p class="label" style="margin-top:14px">🏆 Leaderboard</p>
+        <ol id="homeTopList" class="bb-top-list"></ol>
+      </div>
 
       <div class="or"><span>or join one</span></div>
 
@@ -100,6 +106,45 @@
     <div id="toast" class="toast"></div>
   </section>
 
+  <!-- Boom Boom (solo block puzzle) -->
+  <section id="boom" class="screen hidden">
+    <header class="bb-head">
+      <button id="bbHome" class="bb-icon" aria-label="Home">‹</button>
+      <div class="bb-scorebox">
+        <div class="bb-scorewrap"><span id="bbHeart" class="bb-heart">❤</span><div id="bbScore" class="bb-score">0</div></div>
+        <div class="bb-best">👑 <span id="bbBest">0</span></div>
+      </div>
+      <div id="bbLives" class="bb-lives">❤ 5</div>
+    </header>
+    <div class="bb-badges"><span id="bbCombo" class="bb-badge hidden"></span><span id="bbMult" class="bb-badge gold hidden"></span></div>
+    <div id="bbBoardWrap" class="bb-board-wrap">
+      <div id="bbGrid" class="bb-grid"></div>
+      <div id="bbFloat" class="bb-float"></div>
+      <div id="bbStuck" class="bb-stuck hidden">
+        <p>No room for these pieces!</p>
+        <button id="bbLifeBtn" class="btn primary">❤ Use a life</button>
+        <button id="bbEndBtn" class="btn ghost">End game</button>
+      </div>
+    </div>
+    <div id="bbTray" class="bb-tray">
+      <div class="bb-slot" data-s="0"></div><div class="bb-slot" data-s="1"></div><div class="bb-slot" data-s="2"></div>
+    </div>
+    <div class="bb-actions">
+      <button id="bbHint" class="btn small bb-hint">💡 Hint (3)</button>
+      <button id="bbNew" class="btn small bb-new">New game</button>
+    </div>
+  </section>
+  <div id="bbOver" class="overlay hidden">
+    <div class="card">
+      <h2>Game over</h2>
+      <div id="bbFinal" class="bigcode" style="letter-spacing:1px">0</div>
+      <p id="bbRank" class="hint"></p>
+      <ol id="bbTop" class="bb-top-list"></ol>
+      <button id="bbAgain" class="btn primary">Play again</button>
+      <button id="bbOverHome" class="btn ghost">Home</button>
+    </div>
+  </div>
+
   <!-- Game over -->
   <div id="over" class="overlay hidden">
     <div class="card">
@@ -113,6 +158,8 @@
 
   <div id="conn" class="conn hidden">Reconnecting…</div>
 
+  <script src="boom/core.js"></script>
+  <script src="boom/boom.js"></script>
   <script src="boards/palette.js"></script>
   <script src="boards/ludo.js"></script>
   <script src="boards/ular.js"></script>

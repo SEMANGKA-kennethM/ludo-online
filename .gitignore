@@ -2,3 +2,5 @@ node_modules/
 .env
 *.log
 .claude/
+n100/config.json
+n100/data/
